@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Make a Wish! Interactive Birthday Cake</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Tone.js for Synthesized Birthday Melody & Sound Effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,700;1,600&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                        handwriting: ['Caveat', 'cursive'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Smooth Room Ambiance Transitions */
+        body {
+            transition: background 1.2s ease, color 0.8s ease;
+        }
+
+        /* Candlelit Warm Twilight Mode (When candles are lit) */
+        body.room-dark {
+            background: radial-gradient(circle at 50% 42%, #3a233c 0%, #1d1124 55%, #0f0814 100%);
+            color: #FFF8F0;
+        }
+
+        /* Bright Festive Celebration Mode (When all candles are blown out) */
+        body.room-bright {
+            background: radial-gradient(circle at 50% 35%, #FFF8F0 0%, #FFE4EC 55%, #FDE68A 100%);
+            color: #1E293B;
+        }
+
+        /* Ambient Candlelight Halo behind cake */
+        #candle-halo {
+            transition: opacity 0.9s ease, transform 0.9s ease;
+        }
+        body.room-dark #candle-halo {
+            opacity: 0.85;
+            transform: scale(1);
+        }
+        body.room-bright #candle-halo {
+            opacity: 0;
+            transform: scale(0.7);
+        }
+
+        /* Dynamic Flame Flicker & Wind Tilt */
+        @keyframes naturalFlicker {
+            0% { transform: scaleY(1) scaleX(1) rotate(var(--wind-tilt, 0deg)); }
+            35% { transform: scaleY(1.08) scaleX(0.94) rotate(calc(var(--wind-tilt, 0deg) - 2deg)); }
+            70% { transform: scaleY(0.95) scaleX(1.04) rotate(calc(var(--wind-tilt, 0deg) + 2deg)); }
+            100% { transform: scaleY(1.05) scaleX(0.97) rotate(var(--wind-tilt, 0deg)); }
+        }
+
+        .flame-shape {
+            transform-origin: 50% 90%;
+            animation: naturalFlicker 0.65s infinite alternate ease-in-out;
+            transition: opacity 0.25s ease, filter 0.2s ease;
+        }
+
+        /* Rising Smoke Wisp Animation */
+        @keyframes smokeRise {
+            0% {
+                transform: translateY(0px) translateX(0px) scale(0.5);
+                opacity: 0.85;
+            }
+            50% {
+                transform: translateY(-24px) translateX(6px) scale(1.15);
+                opacity: 0.45;
+            }
+            100% {
+                transform: translateY(-50px) translateX(-4px) scale(1.7);
+                opacity: 0;
+            }
+        }
+
+        .smoke-active {
+            animation: smokeRise 1.6s ease-out forwards;
+        }
+
+        /* Glassmorphism panels that adapt to room lighting */
+        body.room-dark .glass-panel {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(251, 191, 36, 0.25);
+            backdrop-filter: blur(12px);
+        }
+        body.room-bright .glass-panel {
+            background: rgba(255, 255, 255, 0.82);
+            border-color: rgba(244, 63, 94, 0.25);
+            backdrop-filter: blur(12px);
+        }
+    </style>
+</head>
+<body class="room-dark min-h-screen flex flex-col justify-between overflow-x-hidden selection:bg-rose-400 selection:text-white">
+
+    <!-- Custom Toast Notification (No alert() used) -->
+    <div id="toast-box" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 transform -translate-y-24 opacity-0 transition-all duration-300 pointer-events-none px-5 py-2.5 rounded-full bg-slate-900/95 text-amber-100 border border-amber-400/50 shadow-2xl flex items-center gap-2.5 text-xs sm:text-sm font-medium whitespace-nowrap">
+        <span id="toast-emoji">✨</span>
+        <span id="toast-msg">Notification</span>
+    </div>
+
+    <!-- TOP BAR: Personalization & Audio Toggle -->
+    <header class="w-full max-w-5xl mx-auto px-4 pt-4 sm:pt-6 flex flex-wrap items-center justify-between gap-3 z-20">
+        <!-- Personalize Controls -->
+        <div class="glass-panel rounded-2xl border px-3.5 py-2 flex flex-wrap items-center gap-2.5 shadow-lg">
+            <div class="flex items-center gap-1.5">
+                <span class="text-sm">🎀</span>
+                <input 
+                    type="text" 
+                    id="name-input" 
+                    value="Bestie" 
+                    maxlength="22"
+                    aria-label="Friend's Name"
+                    placeholder="Her name..."
+                    class="w-24 sm:w-32 bg-transparent border-b border-amber-400/50 focus:border-rose-400 focus:outline-none text-xs sm:text-sm font-semibold px-1 py-0.5"
+                />
+            </div>
+            <div class="h-4 w-px bg-current opacity-20"></div>
+            <div class="flex items-center gap-1.5">
+                <label for="candle-count-input" class="text-xs opacity-80 font-medium">Candles:</label>
+                <input 
+                    type="number" 
+                    id="candle-count-input" 
+                    value="7" 
+                    min="1" 
+                    max="30"
+                    class="w-12 bg-black/15 rounded-lg border border-amber-400/40 text-center text-xs sm:text-sm font-bold py-0.5 focus:outline-none focus:ring-1 focus:ring-rose-400"
+                />
+            </div>
+        </div>
+
+        <!-- Sound / Melody Controls -->
+        <div class="flex items-center gap-2">
+            <button 
+                id="melody-btn" 
+                onclick="toggleBirthdaySong()" 
+                class="glass-panel rounded-full border px-4 py-2 text-xs sm:text-sm font-semibold shadow-lg hover:scale-105 active:scale-95 transition flex items-center gap-2"
+            >
+                <span id="melody-icon">🎵</span>
+                <span id="melody-label">Play Birthday Song</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN STAGE: Banner, Interactive Cake & Blow Controls -->
+    <main class="flex-1 flex flex-col items-center justify-center px-4 py-4 sm:py-6 relative z-10 max-w-4xl mx-auto w-full">
+        
+        <!-- Dynamic Wish Heading -->
+        <div class="text-center mb-2 sm:mb-4 transition-all duration-500">
+            <p id="sub-status-pill" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold uppercase tracking-wider mb-2 bg-amber-500/20 text-amber-200 border border-amber-400/30">
+                <span>🕯️</span>
+                <span id="candles-remaining-text">7 Candles Lit</span>
+            </p>
+            <h1 id="main-banner-title" class="font-serif text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight drop-shadow-sm">
+                Make a Wish, <span id="hero-name" class="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-rose-400 to-pink-400">Shanti</span>!
+            </h1>
+            <p id="helper-subtitle" class="text-xs sm:text-sm opacity-80 mt-1.5 max-w-md mx-auto">
+                Enable your microphone and blow toward your screen—or tap the flames directly!
+            </p>
+        </div>
+
+        <!-- Celebration Wish Banner (Appears when all candles are blown out) -->
+        <div id="wish-celebration-card" class="hidden my-3 px-6 py-4 rounded-3xl bg-white/95 border-2 border-amber-400 shadow-2xl text-center max-w-lg animate-bounce">
+            <p class="font-serif text-xl sm:text-2xl font-bold text-rose-600">
+                🎉 Your wish is on its way! Happy Birthday! 🎉
+            </p>
+            <p class="text-xs sm:text-sm text-slate-600 mt-1">
+                May every single dream come true this year!
+            </p>
+        </div>
+
+        <!-- CENTERPIECE INTERACTIVE CAKE CONTAINER -->
+        <div class="relative w-full max-w-md sm:max-w-lg mx-auto my-2 flex items-center justify-center select-none">
+            <!-- Warm Radial Candle Glow behind cake -->
+            <div id="candle-halo" class="absolute inset-0 m-auto w-72 h-72 sm:w-96 sm:h-96 rounded-full bg-amber-400/25 blur-3xl pointer-events-none"></div>
+
+            <!-- Responsive Multi-Tiered Birthday Cake SVG -->
+            <svg id="cake-svg" viewBox="0 0 420 350" class="w-full h-auto drop-shadow-2xl overflow-visible relative z-10">
+                <defs>
+                    <!-- Cake Gradients -->
+                    <linearGradient id="standGold" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#D4AF37"/>
+                        <stop offset="50%" stop-color="#FDE68A"/>
+                        <stop offset="100%" stop-color="#B48A28"/>
+                    </linearGradient>
+                    <linearGradient id="bottomTierGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#FFB5C5"/>
+                        <stop offset="100%" stop-color="#F47292"/>
+                    </linearGradient>
+                    <linearGradient id="topTierGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#FFD1DC"/>
+                        <stop offset="100%" stop-color="#FF94B0"/>
+                    </linearGradient>
+                    <linearGradient id="creamFrosting" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#FFFFFF"/>
+                        <stop offset="100%" stop-color="#FFF1F2"/>
+                    </linearGradient>
+                    <radialGradient id="flameGlowGrad" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.75"/>
+                        <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+                    </radialGradient>
+                </defs>
+
+                <!-- Cake Stand Pedestal -->
+                <ellipse cx="210" cy="332" rx="95" ry="12" fill="url(#standGold)"/>
+                <path d="M192,294 L228,294 L236,332 L184,332 Z" fill="url(#standGold)"/>
+                <ellipse cx="210" cy="294" rx="178" ry="18" fill="#FEF3C7" stroke="#D4AF37" stroke-width="2.5"/>
+
+                <!-- Bottom Cake Tier (Vanilla-Strawberry) -->
+                <rect x="65" y="216" width="290" height="78" rx="18" fill="url(#bottomTierGrad)"/>
+                <!-- Bottom Tier Ribbon Trim -->
+                <rect x="65" y="280" width="290" height="10" rx="4" fill="#FDE68A" opacity="0.9"/>
+                
+                <!-- Bottom Tier Thick Frosting Drips -->
+                <path d="M65,230 Q82,254 99,230 Q116,260 133,230 Q150,252 167,230 Q184,262 201,230 Q218,255 235,230 Q252,260 269,230 Q286,252 303,230 Q320,258 337,230 Q346,245 355,230 L355,222 Q355,216 342,216 L78,216 Q65,216 65,222 Z" fill="url(#creamFrosting)"/>
+
+                <!-- Decorative Strawberries & Gold Pearls on Bottom Tier -->
+                <g>
+                    <!-- Left Strawberry -->
+                    <path d="M92,216 C84,216 82,202 92,198 C102,202 100,216 92,216 Z" fill="#E11D48"/>
+                    <path d="M87,199 L92,203 L97,199" stroke="#16A34A" stroke-width="2.5" fill="none"/>
+                    <!-- Right Strawberry -->
+                    <path d="M328,216 C320,216 318,202 328,198 C338,202 336,216 328,216 Z" fill="#E11D48"/>
+                    <path d="M323,199 L328,203 L333,199" stroke="#16A34A" stroke-width="2.5" fill="none"/>
+                </g>
+
+                <!-- Sprinkles on Bottom Tier -->
+                <rect x="115" y="262" width="8" height="3.5" rx="1.5" fill="#FDE047" transform="rotate(25 115 262)"/>
+                <rect x="155" y="268" width="8" height="3.5" rx="1.5" fill="#FFFFFF" transform="rotate(-15 155 268)"/>
+                <rect x="205" y="260" width="8" height="3.5" rx="1.5" fill="#C084FC" transform="rotate(40 205 260)"/>
+                <rect x="255" y="266" width="8" height="3.5" rx="1.5" fill="#FDE047" transform="rotate(-30 255 266)"/>
+                <rect x="300" y="260" width="8" height="3.5" rx="1.5" fill="#FFFFFF" transform="rotate(15 300 260)"/>
+
+                <!-- Top Cake Tier -->
+                <rect x="105" y="144" width="210" height="72" rx="16" fill="url(#topTierGrad)"/>
+                
+                <!-- Top Tier Frosting Drips -->
+                <path d="M105,158 Q120,180 135,158 Q150,184 165,158 Q180,178 195,158 Q210,185 225,158 Q240,178 255,158 Q270,184 285,158 Q300,178 315,158 L315,150 Q315,144 303,144 L117,144 Q105,144 105,150 Z" fill="url(#creamFrosting)"/>
+
+                <!-- Gold Pearl Border between Tiers -->
+                <g fill="#FEF08A" stroke="#D4AF37" stroke-width="1">
+                    <circle cx="115" cy="216" r="4.5"/><circle cx="132" cy="216" r="4.5"/>
+                    <circle cx="149" cy="216" r="4.5"/><circle cx="166" cy="216" r="4.5"/>
+                    <circle cx="183" cy="216" r="4.5"/><circle cx="200" cy="216" r="4.5"/>
+                    <circle cx="217" cy="216" r="4.5"/><circle cx="234" cy="216" r="4.5"/>
+                    <circle cx="251" cy="216" r="4.5"/><circle cx="268" cy="216" r="4.5"/>
+                    <circle cx="285" cy="216" r="4.5"/><circle cx="302" cy="216" r="4.5"/>
+                </g>
+
+                <!-- Top Cake Surface Oval (Where candles sit) -->
+                <ellipse cx="210" cy="144" rx="102" ry="12" fill="#FFF5F7" stroke="#FBCFE8" stroke-width="1.5"/>
+
+                <!-- Dynamic Candles Container (Populated cleanly by JS) -->
+                <g id="candles-layer"></g>
+            </svg>
+        </div>
+
+        <!-- MICROPHONE BREATH METER & ACTION CONTROLS -->
+        <div class="w-full max-w-md mx-auto mt-2 space-y-3">
+            
+            <!-- Real-Time Wind / Breath Meter (Visible when mic is active) -->
+            <div id="breath-meter-panel" class="hidden glass-panel rounded-2xl border p-3.5 shadow-lg transition-all">
+                <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                    <span class="flex items-center gap-1.5">
+                        <span class="inline-block w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
+                        <span>Blow into your mic!</span>
+                    </span>
+                    <span id="breath-percent" class="font-mono">0%</span>
+                </div>
+                <div class="w-full h-3 rounded-full bg-black/25 overflow-hidden p-0.5">
+                    <div id="breath-bar" class="h-full w-0 rounded-full bg-gradient-to-r from-amber-300 via-rose-400 to-pink-500 transition-all duration-75"></div>
+                </div>
+            </div>
+
+            <!-- Primary Buttons -->
+            <div class="flex flex-wrap items-center justify-center gap-3">
+                <button 
+                    id="mic-btn" 
+                    onclick="toggleMicrophone()" 
+                    class="px-5 py-3 rounded-full bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white font-semibold text-sm shadow-lg shadow-rose-500/30 transition transform active:scale-95 flex items-center gap-2"
+                >
+                    <span id="mic-icon">🎙️</span>
+                    <span id="mic-btn-text">Use Mic to Blow</span>
+                </button>
+
+                <button 
+                    id="blow-all-btn" 
+                    onclick="blowAllCandles()" 
+                    class="glass-panel px-5 py-3 rounded-full border font-semibold text-sm shadow-md hover:scale-105 active:scale-95 transition flex items-center gap-2"
+                >
+                    <span>💨</span>
+                    <span>Blow All Candles</span>
+                </button>
+
+                <button 
+                    id="relight-btn" 
+                    onclick="relightAllCandles()" 
+                    class="hidden px-6 py-3 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-semibold text-sm shadow-lg transition transform active:scale-95 flex items-center gap-2"
+                >
+                    <span>🔥</span>
+                    <span>Relight Candles</span>
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- Subtle Footer -->
+    <footer class="py-3 px-4 text-center text-xs opacity-65 z-10">
+        Made with 💖 for <span id="footer-name" class="font-semibold">Bestie</span> • Tap any candle or blow into your microphone
+    </footer>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // --- 1. STATE VARIABLES ---
+        let candleCount = 7;
+        let candlesLit = []; // Boolean array tracking each candle's lit state
+        let audioCtx = null;
+        let analyser = null;
+        let micStream = null;
+        let isMicActive = false;
+        let micAnimationId = null;
+        let lastBlowTimestamp = 0;
+        let isSongPlaying = false;
+
+        // Candle color palettes for festive stripes
+        const candleThemes = [
+            { body: "#FFF", stripe: "#FF6B8B" },
+            { body: "#FFF", stripe: "#D4AF37" },
+            { body: "#FFF", stripe: "#A855F7" },
+            { body: "#FFF", stripe: "#38BDF8" },
+            { body: "#FFF", stripe: "#FB7185" }
+        ];
+
+        // --- 2. TOAST HELPER ---
+        function showToast(message, emoji = "✨") {
+            const box = document.getElementById("toast-box");
+            document.getElementById("toast-msg").textContent = message;
+            document.getElementById("toast-emoji").textContent = emoji;
+
+            box.classList.remove("-translate-y-24", "opacity-0");
+            box.classList.add("translate-y-0", "opacity-100");
+
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => {
+                box.classList.add("-translate-y-24", "opacity-0");
+                box.classList.remove("translate-y-0", "opacity-100");
+            }, 3200);
+        }
+
+        // --- 3. RENDER DYNAMIC CANDLES ON CAKE ---
+        function renderCandles(count) {
+            candleCount = Math.max(1, Math.min(30, parseInt(count) || 7));
+            candlesLit = new Array(candleCount).fill(true);
+
+            const layer = document.getElementById("candles-layer");
+            layer.innerHTML = "";
+
+            // Distribute candles evenly across the top tier ellipse (x from 125 to 295)
+            const minX = 126;
+            const maxX = 294;
+            const span = maxX - minX;
+
+            // Adjust candle width slightly if there are many candles
+            const candleWidth = candleCount > 16 ? 6 : candleCount > 10 ? 8 : 10;
+            const candleHeight = candleCount > 16 ? 34 : 40;
+
+            for (let i = 0; i < candleCount; i++) {
+                const ratio = candleCount === 1 ? 0.5 : i / (candleCount - 1);
+                const cx = minX + ratio * span;
+                // Slight elliptical arc on top surface so middle candles sit slightly forward
+                const arcOffset = Math.sin(ratio * Math.PI) * 5;
+                const baseY = 141 + arcOffset;
+                const topY = baseY - candleHeight;
+                const theme = candleThemes[i % candleThemes.length];
+
+                const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                g.setAttribute("class", "cursor-pointer");
+                g.setAttribute("data-index", i);
+                g.onclick = () => blowSingleCandle(i);
+
+                // Invisible larger tap target for easy mobile tapping
+                const hitArea = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                hitArea.setAttribute("x", cx - 12);
+                hitArea.setAttribute("y", topY - 28);
+                hitArea.setAttribute("width", 24);
+                hitArea.setAttribute("height", candleHeight + 30);
+                hitArea.setAttribute("fill", "transparent");
+
+                // Candle Body
+                const body = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                body.setAttribute("x", cx - candleWidth / 2);
+                body.setAttribute("y", topY);
+                body.setAttribute("width", candleWidth);
+                body.setAttribute("height", candleHeight);
+                body.setAttribute("rx", candleWidth / 3);
+                body.setAttribute("fill", theme.body);
+                body.setAttribute("stroke", "#E2E8F0");
+                body.setAttribute("stroke-width", "0.8");
+
+                // Diagonal Decorative Stripe
+                const stripe = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                stripe.setAttribute("x1", cx - candleWidth / 2);
+                stripe.setAttribute("y1", topY + 10);
+                stripe.setAttribute("x2", cx + candleWidth / 2);
+                stripe.setAttribute("y2", topY + 18);
+                stripe.setAttribute("stroke", theme.stripe);
+                stripe.setAttribute("stroke-width", "2.5");
+
+                const stripe2 = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                stripe2.setAttribute("x1", cx - candleWidth / 2);
+                stripe2.setAttribute("y1", topY + 23);
+                stripe2.setAttribute("x2", cx + candleWidth / 2);
+                stripe2.setAttribute("y2", topY + 31);
+                stripe2.setAttribute("stroke", theme.stripe);
+                stripe2.setAttribute("stroke-width", "2.5");
+
+                // Wick
+                const wick = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                wick.setAttribute("x1", cx);
+                wick.setAttribute("y1", topY - 5);
+                wick.setAttribute("x2", cx);
+                wick.setAttribute("y2", topY);
+                wick.setAttribute("stroke", "#475569");
+                wick.setAttribute("stroke-width", "1.6");
+
+                // Flame Group
+                const flameGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                flameGroup.setAttribute("id", `candle-flame-${i}`);
+                flameGroup.setAttribute("class", "flame-shape");
+                flameGroup.style.animationDelay = `${(i % 5) * 0.12}s`;
+
+                // Soft Ambient Halo around each flame
+                const halo = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                halo.setAttribute("cx", cx);
+                halo.setAttribute("cy", topY - 14);
+                halo.setAttribute("r", "16");
+                halo.setAttribute("fill", "url(#flameGlowGrad)");
+
+                // Outer Teardrop Flame
+                const outerFlame = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                const fY = topY - 5;
+                outerFlame.setAttribute("d", `M${cx},${fY - 18} C${cx + 7},${fY - 9} ${cx + 6},${fY} ${cx},${fY} C${cx - 6},${fY} ${cx - 7},${fY - 9} ${cx},${fY - 18} Z`);
+                outerFlame.setAttribute("fill", "#F59E0B");
+
+                // Inner Bright Core
+                const innerFlame = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                innerFlame.setAttribute("d", `M${cx},${fY - 12} C${cx + 3.5},${fY - 6} ${cx + 3},${fY - 1} ${cx},${fY - 1} C${cx - 3},${fY - 1} ${cx - 3.5},${fY - 6} ${cx},${fY - 12} Z`);
+                innerFlame.setAttribute("fill", "#FEF9C3");
+
+                flameGroup.appendChild(halo);
+                flameGroup.appendChild(outerFlame);
+                flameGroup.appendChild(innerFlame);
+
+                // Rising Smoke Puff (Hidden until blown out)
+                const smoke = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                smoke.setAttribute("id", `candle-smoke-${i}`);
+                smoke.setAttribute("cx", cx);
+                smoke.setAttribute("cy", topY - 12);
+                smoke.setAttribute("r", "4.5");
+                smoke.setAttribute("fill", "#CBD5E1");
+                smoke.setAttribute("opacity", "0");
+
+                g.appendChild(body);
+                g.appendChild(stripe);
+                g.appendChild(stripe2);
+                g.appendChild(wick);
+                g.appendChild(flameGroup);
+                g.appendChild(smoke);
+                g.appendChild(hitArea);
+
+                layer.appendChild(g);
+            }
+
+            setRoomLitState(true);
+            updateStatusUI();
+        }
+
+        // --- 4. BLOWING OUT & RELIGHTING LOGIC ---
+        function blowSingleCandle(index) {
+            if (!candlesLit[index]) return; // Already blown out
+            candlesLit[index] = false;
+
+            const flame = document.getElementById(`candle-flame-${index}`);
+            const smoke = document.getElementById(`candle-smoke-${index}`);
+
+            if (flame) {
+                flame.style.opacity = "0";
+                flame.style.pointerEvents = "none";
+            }
+            if (smoke) {
+                smoke.classList.remove("smoke-active");
+                void smoke.offsetWidth; // Force reflow
+                smoke.classList.add("smoke-active");
+            }
+
+            playPuffSound();
+            updateStatusUI();
+        }
+
+        function blowAllCandles() {
+            let blewAny = false;
+            for (let i = 0; i < candlesLit.length; i++) {
+                if (candlesLit[i]) {
+                    blewAny = true;
+                    // Slight stagger for natural wind sweep effect
+                    setTimeout(() => blowSingleCandle(i), i * 35);
+                }
+            }
+            if (!blewAny) {
+                launchConfetti();
+            }
+        }
+
+        function relightAllCandles() {
+            for (let i = 0; i < candlesLit.length; i++) {
+                candlesLit[i] = true;
+                const flame = document.getElementById(`candle-flame-${i}`);
+                const smoke = document.getElementById(`candle-smoke-${i}`);
+                if (flame) {
+                    flame.style.opacity = "1";
+                    flame.style.pointerEvents = "auto";
+                    flame.style.setProperty("--wind-tilt", "0deg");
+                }
+                if (smoke) {
+                    smoke.classList.remove("smoke-active");
+                    smoke.setAttribute("opacity", "0");
+                }
+            }
+
+            setRoomLitState(true);
+            updateStatusUI();
+            showToast("Candles relit! Close your eyes and make a wish!", "🕯️");
+        }
+
+        function updateStatusUI() {
+            const litCount = candlesLit.filter(Boolean).length;
+            const remainingText = document.getElementById("candles-remaining-text");
+            const celebrationCard = document.getElementById("wish-celebration-card");
+            const relightBtn = document.getElementById("relight-btn");
+            const blowAllBtn = document.getElementById("blow-all-btn");
+
+            if (litCount > 0) {
+                remainingText.textContent = `${litCount} ${litCount === 1 ? "Candle" : "Candles"} Lit`;
+                celebrationCard.classList.add("hidden");
+                relightBtn.classList.add("hidden");
+                blowAllBtn.classList.remove("hidden");
+            } else {
+                // ALL CANDLES BLOWN OUT!
+                remainingText.textContent = "All Wishes Sent! ✨";
+                celebrationCard.classList.remove("hidden");
+                relightBtn.classList.remove("hidden");
+                blowAllBtn.classList.add("hidden");
+
+                setRoomLitState(false);
+                launchConfetti();
+                setTimeout(launchConfetti, 500);
+                if (!isSongPlaying) {
+                    toggleBirthdaySong(true);
+                }
+            }
+        }
+
+        // Transitions room between warm candlelit twilight and bright celebration
+        function setRoomLitState(isLit) {
+            const body = document.body;
+            const pill = document.getElementById("sub-status-pill");
+            if (isLit) {
+                body.classList.remove("room-bright");
+                body.classList.add("room-dark");
+                pill.className = "inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold uppercase tracking-wider mb-2 bg-amber-500/20 text-amber-200 border border-amber-400/30";
+            } else {
+                body.classList.remove("room-dark");
+                body.classList.add("room-bright");
+                pill.className = "inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold uppercase tracking-wider mb-2 bg-rose-500/15 text-rose-700 border border-rose-400/30";
+            }
+        }
+
+        // --- 5. REAL-TIME MICROPHONE BLOW DETECTION (Web Audio API) ---
+        async function toggleMicrophone() {
+            if (isMicActive) {
+                stopMicrophone();
+                return;
+            }
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToast("Microphone access isn't supported in this browser. Tap the candles instead!", "⚠️");
+                return;
+            }
+
+            try {
+                micStream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        echoCancellation: false,
+                        noiseSuppression: false,
+                        autoGainControl: false
+                    }
+                });
+
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const source = audioCtx.createMediaStreamSource(micStream);
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 512;
+                analyser.smoothingTimeConstant = 0.4;
+                source.connect(analyser);
+
+                isMicActive = true;
+                document.getElementById("mic-btn-text").textContent = "Listening (Tap to Stop)";
+                document.getElementById("mic-icon").textContent = "🟢";
+                document.getElementById("breath-meter-panel").classList.remove("hidden");
+
+                showToast("Microphone ready! Blow gently toward your screen!", "💨");
+                detectBlowLoop();
+            } catch (err) {
+                showToast("Mic permission denied. You can still tap the candles to blow them out!", "🕯️");
+            }
+        }
+
+        function stopMicrophone() {
+            isMicActive = false;
+            if (micAnimationId) cancelAnimationFrame(micAnimationId);
+            if (micStream) {
+                micStream.getTracks().forEach(track => track.stop());
+                micStream = null;
+            }
+            if (audioCtx) {
+                audioCtx.close();
+                audioCtx = null;
+            }
+            document.getElementById("mic-btn-text").textContent = "Use Mic to Blow";
+            document.getElementById("mic-icon").textContent = "🎙️";
+            document.getElementById("breath-meter-panel").classList.add("hidden");
+            resetFlameTilt();
+        }
+
+        function detectBlowLoop() {
+            if (!isMicActive || !analyser) return;
+
+            const bufferLength = analyser.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+            analyser.getByteFrequencyData(dataArray);
+
+            // Blowing into a mic creates strong low-frequency wind rumble (bins 0 to 18)
+            let lowFreqSum = 0;
+            const lowBins = 18;
+            for (let i = 0; i < lowBins; i++) {
+                lowFreqSum += dataArray[i];
+            }
+            const lowAvg = lowFreqSum / lowBins;
+
+            // Normalize intensity (0 to 100%)
+            const intensity = Math.min(100, Math.max(0, Math.round(((lowAvg - 45) / 115) * 100)));
+
+            // Update visual breath meter
+            document.getElementById("breath-bar").style.width = `${intensity}%`;
+            document.getElementById("breath-percent").textContent = `${intensity}%`;
+
+            // Dynamically bend and flicker lit flames based on wind intensity
+            const tiltDeg = (intensity / 100) * 34;
+            document.querySelectorAll(".flame-shape").forEach((flame, idx) => {
+                if (candlesLit[idx]) {
+                    const jitter = (Math.random() - 0.5) * (intensity * 0.15);
+                    flame.style.setProperty("--wind-tilt", `${tiltDeg + jitter}deg`);
+                }
+            });
+
+            // Extinguish candles progressively as blow intensity passes threshold
+            const now = Date.now();
+            if (intensity >= 55 && now - lastBlowTimestamp > 130) {
+                lastBlowTimestamp = now;
+                const litIndices = candlesLit
+                    .map((isLit, idx) => (isLit ? idx : -1))
+                    .filter(idx => idx !== -1);
+
+                if (litIndices.length > 0) {
+                    // Stronger blow extinguishes multiple candles at once
+                    const candlesToExtinguish = intensity > 82 ? Math.min(3, litIndices.length) : 1;
+                    for (let k = 0; k < candlesToExtinguish; k++) {
+                        const randPos = Math.floor(Math.random() * litIndices.length);
+                        const chosenCandle = litIndices.splice(randPos, 1)[0];
+                        blowSingleCandle(chosenCandle);
+                    }
+                }
+            }
+
+            micAnimationId = requestAnimationFrame(detectBlowLoop);
+        }
+
+        function resetFlameTilt() {
+            document.querySelectorAll(".flame-shape").forEach(flame => {
+                flame.style.setProperty("--wind-tilt", "0deg");
+            });
+        }
+
+        // --- 6. CONFETTI & SYNTHESIZED AUDIO (Tone.js) ---
+        function launchConfetti() {
+            if (typeof confetti === "function") {
+                confetti({
+                    particleCount: 95,
+                    spread: 80,
+                    origin: { y: 0.6 },
+                    colors: ['#FF6B8B', '#F59E0B', '#FDE047', '#A855F7', '#38BDF8']
+                });
+            }
+        }
+
+        function playPuffSound() {
+            if (typeof Tone === "undefined") return;
+            try {
+                if (Tone.context.state !== "running") Tone.start();
+                const noise = new Tone.NoiseSynth({
+                    noise: { type: "pink" },
+                    envelope: { attack: 0.01, decay: 0.12, sustain: 0 }
+                }).toDestination();
+                noise.volume.value = -16;
+                noise.triggerAttackRelease("16n");
+            } catch (e) {}
+        }
+
+        async function toggleBirthdaySong(autoStart = false) {
+            if (typeof Tone === "undefined") return;
+            if (isSongPlaying && !autoStart) return;
+
+            isSongPlaying = true;
+            const label = document.getElementById("melody-label");
+            const icon = document.getElementById("melody-icon");
+            label.textContent = "Playing Tune...";
+            icon.textContent = "🎶";
+
+            try {
+                await Tone.start();
+                const synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.02, decay: 0.2, sustain: 0.25, release: 0.6 }
+                }).toDestination();
+                synth.volume.value = -7;
+
+                const notes = [
+                    { n: "C4", d: "8n", t: 0.0 },
+                    { n: "C4", d: "8n", t: 0.3 },
+                    { n: "D4", d: "4n", t: 0.6 },
+                    { n: "C4", d: "4n", t: 1.1 },
+                    { n: "F4", d: "4n", t: 1.6 },
+                    { n: "E4", d: "2n", t: 2.1 },
+
+                    { n: "C4", d: "8n", t: 3.0 },
+                    { n: "C4", d: "8n", t: 3.3 },
+                    { n: "D4", d: "4n", t: 3.6 },
+                    { n: "C4", d: "4n", t: 4.1 },
+                    { n: "G4", d: "4n", t: 4.6 },
+                    { n: "F4", d: "2n", t: 5.1 },
+
+                    { n: "C4", d: "8n", t: 6.0 },
+                    { n: "C4", d: "8n", t: 6.3 },
+                    { n: "C5", d: "4n", t: 6.6 },
+                    { n: "A4", d: "4n", t: 7.1 },
+                    { n: "F4", d: "4n", t: 7.6 },
+                    { n: "E4", d: "4n", t: 8.1 },
+                    { n: "D4", d: "2n", t: 8.6 },
+
+                    { n: "Bb4", d: "8n", t: 9.5 },
+                    { n: "Bb4", d: "8n", t: 9.8 },
+                    { n: "A4", d: "4n", t: 10.1 },
+                    { n: "F4", d: "4n", t: 10.6 },
+                    { n: "G4", d: "4n", t: 11.1 },
+                    { n: "F4", d: "2n", t: 11.6 }
+                ];
+
+                const now = Tone.now();
+                notes.forEach(item => {
+                    synth.triggerAttackRelease(item.n, item.d, now + item.t);
+                });
+
+                setTimeout(() => {
+                    isSongPlaying = false;
+                    label.textContent = "Play Birthday Song";
+                    icon.textContent = "🎵";
+                }, 12500);
+            } catch (e) {
+                isSongPlaying = false;
+                label.textContent = "Play Birthday Song";
+                icon.textContent = "🎵";
+            }
+        }
+
+        // --- 7. INPUT LISTENERS & INITIALIZATION ---
+        document.getElementById("name-input").addEventListener("input", (e) => {
+            const val = e.target.value.trim() || "Bestie";
+            document.getElementById("hero-name").textContent = val;
+            document.getElementById("footer-name").textContent = val;
+        });
+
+        document.getElementById("candle-count-input").addEventListener("change", (e) => {
+            renderCandles(e.target.value);
+            showToast(`Updated cake to ${candleCount} ${candleCount === 1 ? "candle" : "candles"}!`, "🎂");
+        });
+
+        window.addEventListener("load", () => {
+            renderCandles(7);
+        });
+    </script>
+</body>
+</html>
